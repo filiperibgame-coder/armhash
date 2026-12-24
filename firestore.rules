@@ -1,0 +1,189 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Global Safety Net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'filiperibgame@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidCoin(coin) {
+      return coin is string && coin.size() <= 16 &&
+        coin in ['LTC', 'BTC', 'SUGAR', 'ADVC', 'VRSC', 'DASH', 'BCH', 'CUSTOM'];
+    }
+
+    function isValidUserProfile(data, expectedUid) {
+      return data.keys().hasAll(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == expectedUid && isValidId(data.ownerId) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMinerConfig(data, expectedUid) {
+      return data.keys().hasAll([
+          'ownerId', 'coin', 'walletAddress', 'stratumHost', 'stratumPort',
+          'stratumWorker', 'stratumPass', 'algorithm', 'powerProfile',
+          'threads', 'dutyCycle', 'forceAutoConnect', 'neverDisconnect',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'coin', 'walletAddress', 'stratumHost', 'stratumPort',
+          'stratumWorker', 'stratumPass', 'algorithm', 'powerProfile',
+          'threads', 'dutyCycle', 'forceAutoConnect', 'neverDisconnect',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == expectedUid && isValidId(data.ownerId) &&
+        isValidCoin(data.coin) &&
+        data.walletAddress is string && data.walletAddress.size() <= 128 &&
+          data.walletAddress.matches('^[a-zA-Z0-9_.:\\-]*$') &&
+        data.stratumHost is string && data.stratumHost.size() >= 1 && data.stratumHost.size() <= 128 &&
+          data.stratumHost.matches('^[a-zA-Z0-9._\\-]+$') &&
+        data.stratumPort is string && data.stratumPort.size() >= 1 && data.stratumPort.size() <= 5 &&
+          data.stratumPort.matches('^[0-9]{1,5}$') &&
+        data.stratumWorker is string && data.stratumWorker.size() <= 128 &&
+        data.stratumPass is string && data.stratumPass.size() <= 128 &&
+        data.algorithm is string && data.algorithm.size() >= 1 && data.algorithm.size() <= 32 &&
+          data.algorithm.matches('^[a-z0-9_\\-]+$') &&
+        data.powerProfile is string && data.powerProfile.size() <= 16 &&
+          data.powerProfile in ['eco', 'balanced', 'max'] &&
+        data.threads is number && data.threads >= 1 && data.threads <= 128 &&
+        data.dutyCycle is number && data.dutyCycle >= 10 && data.dutyCycle <= 100 &&
+        data.forceAutoConnect is bool &&
+        data.neverDisconnect is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMiningSession(data, expectedUid) {
+      return data.keys().hasAll([
+          'ownerId', 'mode', 'algorithm', 'coin', 'poolHost',
+          'hashrateAvg', 'acceptedCount', 'rejectedCount',
+          'totalHashes', 'durationSec', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'mode', 'algorithm', 'coin', 'poolHost',
+          'hashrateAvg', 'acceptedCount', 'rejectedCount',
+          'totalHashes', 'durationSec', 'createdAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == expectedUid && isValidId(data.ownerId) &&
+        data.mode is string && data.mode.size() <= 16 && data.mode in ['local', 'cloud'] &&
+        data.algorithm is string && data.algorithm.size() >= 1 && data.algorithm.size() <= 32 &&
+          data.algorithm.matches('^[a-z0-9_\\-]+$') &&
+        isValidCoin(data.coin) &&
+        data.poolHost is string && data.poolHost.size() >= 1 && data.poolHost.size() <= 128 &&
+          data.poolHost.matches('^[a-zA-Z0-9._\\-]+$') &&
+        data.hashrateAvg is number && data.hashrateAvg >= 0 && data.hashrateAvg <= 1000000000000 &&
+        data.acceptedCount is number && data.acceptedCount >= 0 && data.acceptedCount <= 1000000000 &&
+        data.rejectedCount is number && data.rejectedCount >= 0 && data.rejectedCount <= 1000000000 &&
+        data.totalHashes is number && data.totalHashes >= 0 && data.totalHashes <= 1000000000000000 &&
+        data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 31536000 &&
+        data.createdAt is timestamp;
+    }
+
+    // Read-only admin lookup collection (managed strictly via Firebase Console / Admin SDK)
+    match /admins/{adminUid} {
+      allow get: if isVerified() && request.auth.uid == adminUid && isValidId(adminUid);
+      allow list, create, update, delete: if false;
+    }
+
+    // Private PII profile split collection
+    match /users/{userId}/private/{docId} {
+      allow get: if isValidId(userId) && isValidId(docId) && docId == 'profile' && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId) && isValidId(docId) && docId == 'profile' &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidUserProfile(incoming(), userId) &&
+        isValidId(userId) && isValidId(docId) && docId == 'profile' && (
+          isAdmin() ||
+          (isOwner(userId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().email == request.auth.token.email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isValidId(docId) && docId == 'profile' && (isOwner(userId) || isAdmin());
+    }
+
+    // Synced miner configuration
+    match /users/{userId}/minerConfig/{configId} {
+      allow get: if isValidId(userId) && isValidId(configId) && (isOwner(userId) || isAdmin());
+      allow list: if isVerified() && ((request.auth.uid == userId && resource.data.ownerId == request.auth.uid) || isAdmin());
+      allow create: if isOwner(userId) && isValidId(userId) && isValidId(configId) &&
+        isValidMinerConfig(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidMinerConfig(incoming(), userId) &&
+        isValidId(userId) && isValidId(configId) && (
+          isAdmin() ||
+          (isOwner(userId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'coin', 'walletAddress', 'stratumHost', 'stratumPort',
+              'stratumWorker', 'stratumPass', 'algorithm', 'powerProfile',
+              'threads', 'dutyCycle', 'forceAutoConnect', 'neverDisconnect',
+              'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(userId) && isValidId(configId) && (isOwner(userId) || isAdmin());
+    }
+
+    // Append-only mining session snapshots
+    match /users/{userId}/sessions/{sessionId} {
+      allow get: if isValidId(userId) && isValidId(sessionId) && (isOwner(userId) || isAdmin());
+      allow list: if isVerified() && ((request.auth.uid == userId && resource.data.ownerId == request.auth.uid) || isAdmin());
+      allow create: if isOwner(userId) && isValidId(userId) && isValidId(sessionId) &&
+        isValidMiningSession(incoming(), userId) &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isValidId(sessionId) &&
+        isValidMiningSession(incoming(), userId) &&
+        isAdmin() &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'mode', 'algorithm', 'coin', 'poolHost',
+          'hashrateAvg', 'acceptedCount', 'rejectedCount',
+          'totalHashes', 'durationSec'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(sessionId) && (isOwner(userId) || isAdmin());
+    }
+  }
+}

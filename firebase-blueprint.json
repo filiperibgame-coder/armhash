@@ -1,0 +1,243 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile metadata synced from Google Sign-In, isolated per user UID.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated user UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified user email address (PII).",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["ownerId", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "MinerConfig": {
+      "title": "MinerConfig",
+      "description": "Synced mining configuration saved by the user for cross-device restore.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated user UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "coin": {
+          "type": "string",
+          "description": "Payout coin code.",
+          "enum": ["LTC", "BTC", "SUGAR", "ADVC", "VRSC", "DASH", "BCH", "CUSTOM"],
+          "maxLength": 16
+        },
+        "walletAddress": {
+          "type": "string",
+          "description": "Public payout wallet address.",
+          "minLength": 0,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_.:\\-]*$"
+        },
+        "stratumHost": {
+          "type": "string",
+          "description": "Stratum pool hostname.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "stratumPort": {
+          "type": "string",
+          "description": "Stratum pool TCP port.",
+          "minLength": 1,
+          "maxLength": 5,
+          "pattern": "^[0-9]{1,5}$"
+        },
+        "stratumWorker": {
+          "type": "string",
+          "description": "Stratum worker identifier.",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "stratumPass": {
+          "type": "string",
+          "description": "Stratum password parameter (e.g. c=LTC,d=0.005).",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "algorithm": {
+          "type": "string",
+          "description": "Active mining algorithm identifier.",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "powerProfile": {
+          "type": "string",
+          "description": "Selected CPU power profile.",
+          "enum": ["eco", "balanced", "max"],
+          "maxLength": 16
+        },
+        "threads": {
+          "type": "number",
+          "description": "Configured mining thread count (1-128)."
+        },
+        "dutyCycle": {
+          "type": "number",
+          "description": "Configured CPU duty cycle percentage (10-100)."
+        },
+        "forceAutoConnect": {
+          "type": "boolean",
+          "description": "Force automatic pool reconnection on app restart."
+        },
+        "neverDisconnect": {
+          "type": "boolean",
+          "description": "Continuously retry pool connection if dropped."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "coin",
+        "walletAddress",
+        "stratumHost",
+        "stratumPort",
+        "stratumWorker",
+        "stratumPass",
+        "algorithm",
+        "powerProfile",
+        "threads",
+        "dutyCycle",
+        "forceAutoConnect",
+        "neverDisconnect",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MiningSession": {
+      "title": "MiningSession",
+      "description": "Compact snapshot of a mining session saved by the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated user UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mode": {
+          "type": "string",
+          "description": "Mining execution mode.",
+          "enum": ["local", "cloud"],
+          "maxLength": 16
+        },
+        "algorithm": {
+          "type": "string",
+          "description": "Mining algorithm used during the session.",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "coin": {
+          "type": "string",
+          "description": "Payout coin code.",
+          "enum": ["LTC", "BTC", "SUGAR", "ADVC", "VRSC", "DASH", "BCH", "CUSTOM"],
+          "maxLength": 16
+        },
+        "poolHost": {
+          "type": "string",
+          "description": "Pool hostname connected during the session.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "hashrateAvg": {
+          "type": "number",
+          "description": "Observed hashrate in H/s."
+        },
+        "acceptedCount": {
+          "type": "number",
+          "description": "Accepted shares count."
+        },
+        "rejectedCount": {
+          "type": "number",
+          "description": "Rejected shares count."
+        },
+        "totalHashes": {
+          "type": "number",
+          "description": "Total hashes computed during the session."
+        },
+        "durationSec": {
+          "type": "number",
+          "description": "Session duration in seconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when session snapshot was recorded."
+        }
+      },
+      "required": [
+        "ownerId",
+        "mode",
+        "algorithm",
+        "coin",
+        "poolHost",
+        "hashrateAvg",
+        "acceptedCount",
+        "rejectedCount",
+        "totalHashes",
+        "durationSec",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Isolated private user profile document containing PII (email, displayName), accessible strictly by the owning verified user or bootstrapped admin."
+    },
+    "/users/{userId}/minerConfig/{configId}": {
+      "schema": { "$ref": "#/entities/MinerConfig" },
+      "description": "User-owned mining configuration documents synced across devices."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/MiningSession" },
+      "description": "Immutable mining session snapshots owned by the user."
+    }
+  }
+}

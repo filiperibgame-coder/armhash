@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Runtime data, miner binaries, TLS certs & caches
+data/
+ssl/
+dev-dist/
+Cache/
