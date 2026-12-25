@@ -30,7 +30,16 @@ import {
 import { downloadVerifiedProjectZip } from '../lib/projectZipDownload';
 
 type VpsCoinCode = 'BTC' | 'LTC' | 'SUGAR' | 'ADVC' | 'VRSC' | 'DASH' | 'BCH' | 'CUSTOM';
-type VpsMiningAlgorithm = 'yespower_advc' | 'yespower_sugar' | 'yespower_arm' | 'sha256d';
+type VpsMiningAlgorithm =
+  | 'yespower_advc'
+  | 'yespower_sugar'
+  | 'yespower_tide'
+  | 'yespower_r16'
+  | 'yespower_arm'
+  | 'yescrypt'
+  | 'yescrypt_r16'
+  | 'minotaurx'
+  | 'sha256d';
 type VpsMinerEngine = 'armhash-native' | 'srbminer-multi' | 'cpuminer-opt';
 
 interface VpsConfig {
@@ -189,6 +198,11 @@ interface ZpoolPoolBucket {
 interface ZpoolPoolStatsMap {
   advc: ZpoolPoolBucket;
   sugar: ZpoolPoolBucket;
+  tide: ZpoolPoolBucket;
+  r16: ZpoolPoolBucket;
+  yescrypt: ZpoolPoolBucket;
+  yescryptR16: ZpoolPoolBucket;
+  minotaurx: ZpoolPoolBucket;
   yespower: ZpoolPoolBucket;
 }
 
@@ -1310,14 +1324,35 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <select
                     id="vps-algo"
                     value={config.algorithm}
-                    onChange={(e) =>
-                      setConfig({ ...config, algorithm: e.target.value as VpsMiningAlgorithm })
-                    }
+                    onChange={(e) => {
+                      const nextAlgo = e.target.value as VpsMiningAlgorithm;
+                      const algoEndpoints: Partial<Record<VpsMiningAlgorithm, { host: string; port: number }>> = {
+                        yespower_advc: { host: 'yespowerADVC.na.mine.zpool.ca', port: 6248 },
+                        yespower_sugar: { host: 'yespowerSUGAR.na.mine.zpool.ca', port: 6241 },
+                        yespower_tide: { host: 'yespowerTIDE.na.mine.zpool.ca', port: 6239 },
+                        yespower_r16: { host: 'yespowerR16.na.mine.zpool.ca', port: 6534 },
+                        yespower_arm: { host: 'yespower.na.mine.zpool.ca', port: 6234 },
+                        yescrypt: { host: 'yescrypt.na.mine.zpool.ca', port: 6233 },
+                        yescrypt_r16: { host: 'yescryptR16.na.mine.zpool.ca', port: 6333 },
+                        minotaurx: { host: 'minotaurx.na.mine.zpool.ca', port: 7019 },
+                      };
+                      const ep = algoEndpoints[nextAlgo];
+                      setConfig({
+                        ...config,
+                        algorithm: nextAlgo,
+                        ...(ep ? { poolHost: ep.host, poolPort: ep.port } : {}),
+                      });
+                    }}
                     className="w-full min-h-[44px] px-3 rounded-lg bg-[#0B0F14] border border-[#243041] text-sm text-slate-100"
                   >
-                    <option value="yespower_advc">Yespower-ADVC (Zpool)</option>
-                    <option value="yespower_sugar">Yespower-SUGAR (Sugarchain)</option>
-                    <option value="yespower_arm">Yespower 1.0 Genérico</option>
+                    <option value="yespower_advc">Yespower-ADVC (Zpool · 6248)</option>
+                    <option value="yespower_tide">Yespower-TIDE (Tidecoin · 6239)</option>
+                    <option value="yespower_r16">Yespower-R16 (Yenten · 6534)</option>
+                    <option value="yespower_sugar">Yespower-SUGAR (Sugarchain · 6241)</option>
+                    <option value="yespower_arm">Yespower 1.0 Genérico (6234)</option>
+                    <option value="yescrypt">Yescrypt (Zpool · 6233)</option>
+                    <option value="yescrypt_r16">Yescrypt-R16 (Zpool · 6333)</option>
+                    <option value="minotaurx">MinotaurX (Zpool · 7019)</option>
                     <option value="sha256d">SHA-256d Midstate</option>
                   </select>
                 </div>
@@ -1617,7 +1652,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   const algoBucket =
                     config.algorithm === 'yespower_sugar'
                       ? { label: 'YespowerSUGAR', ...zpoolPoolStats.sugar }
-                      : { label: 'YespowerADVC', ...zpoolPoolStats.advc };
+                      : config.algorithm === 'yespower_tide'
+                        ? { label: 'YespowerTIDE', ...zpoolPoolStats.tide }
+                        : config.algorithm === 'yespower_r16'
+                          ? { label: 'YespowerR16', ...zpoolPoolStats.r16 }
+                          : config.algorithm === 'yescrypt'
+                            ? { label: 'Yescrypt', ...zpoolPoolStats.yescrypt }
+                            : config.algorithm === 'yescrypt_r16'
+                              ? { label: 'YescryptR16', ...zpoolPoolStats.yescryptR16 }
+                              : config.algorithm === 'minotaurx'
+                                ? { label: 'MinotaurX', ...zpoolPoolStats.minotaurx }
+                                : config.algorithm === 'yespower_arm'
+                                  ? { label: 'Yespower', ...zpoolPoolStats.yespower }
+                                  : { label: 'YespowerADVC', ...zpoolPoolStats.advc };
                   const vpsHr = status?.hashrate ?? 0;
                   const sharePct = algoBucket.hashrate > 0 && vpsHr > 0 ? (vpsHr / algoBucket.hashrate) * 100 : 0;
                   return (

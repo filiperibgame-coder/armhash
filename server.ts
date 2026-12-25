@@ -592,6 +592,11 @@ async function startServer() {
         yespowerADVC: data?.yespowerADVC ?? null,
         yespowerSUGAR: data?.yespowerSUGAR ?? null,
         yespower: data?.yespower ?? null,
+        yespowerTIDE: data?.yespowerTIDE ?? null,
+        yespowerR16: data?.yespowerR16 ?? null,
+        yescrypt: data?.yescrypt ?? null,
+        yescryptR16: data?.yescryptR16 ?? null,
+        minotaurx: data?.minotaurx ?? null,
       });
     } catch (err) {
       res.status(502).json({ error: `Zpool indisponível: ${(err as Error).message}` });

@@ -33,7 +33,12 @@ export type VpsCoinCode =
 export type VpsMiningAlgorithm =
   | 'yespower_advc'
   | 'yespower_sugar'
+  | 'yespower_tide'
+  | 'yespower_r16'
   | 'yespower_arm'
+  | 'yescrypt'
+  | 'yescrypt_r16'
+  | 'minotaurx'
   | 'sha256d';
 
 export type VpsMinerEngine =
@@ -259,7 +264,12 @@ const VALID_COINS: ReadonlySet<VpsCoinCode> = new Set([
 const VALID_ALGOS: ReadonlySet<VpsMiningAlgorithm> = new Set([
   'yespower_advc',
   'yespower_sugar',
+  'yespower_tide',
+  'yespower_r16',
   'yespower_arm',
+  'yescrypt',
+  'yescrypt_r16',
+  'minotaurx',
   'sha256d',
 ]);
 
@@ -1504,6 +1514,78 @@ export class VpsMinerController {
     }
   }
 
+  private async installCpuminerOptPrecompiledX64(): Promise<string> {
+    const tmpDir = path.resolve(this.binDir, `.tmp-cpuminer-pre-${Date.now()}`);
+    const targetDir = path.resolve(this.binDir, 'cpuminer-opt');
+    const outDir = path.join(tmpDir, 'out');
+    const szArchive = path.join(tmpDir, '7z.tar.xz');
+    const szBin = path.join(tmpDir, '7zz');
+    const pkgArchive = path.join(tmpDir, 'cpuminer.7z');
+    fs.mkdirSync(outDir, { recursive: true, mode: 0o755 });
+
+    try {
+      this.addLog(
+        'info',
+        `Baixando cpuminer-opt v${CPUMINER_OPT_VERSION} pré-compilado (Linux x64, sem precisar de root)...`
+      );
+      await this.downloadFileToPath(
+        'https://github.com/ip7z/7zip/releases/download/24.09/7z2409-linux-x64.tar.xz',
+        szArchive
+      );
+      await execFileAsync(
+        'python3',
+        ['-c', `import tarfile; t=tarfile.open(${JSON.stringify(szArchive)},'r:xz'); t.extract('7zz',${JSON.stringify(tmpDir)}); t.close()`],
+        { timeout: 60_000 }
+      );
+      fs.chmodSync(szBin, 0o755);
+
+      await this.downloadFileToPath(
+        'https://github.com/RainbowMiner/miner-binaries/releases/download/v26.1-jayddee/cpuminer-opt-26.1-jammy-x64.7z',
+        pkgArchive
+      );
+      await execFileAsync(szBin, ['x', '-y', `-o${outDir}`, pkgArchive], { timeout: 60_000 });
+
+      let flags = '';
+      try {
+        flags = fs.readFileSync('/proc/cpuinfo', 'utf8');
+      } catch {
+        // ignore
+      }
+      const candidates = [
+        flags.includes('avx512f') ? 'cpuminer-avx512' : '',
+        flags.includes('avx2') ? 'cpuminer-avx2' : '',
+        flags.includes('sse4_2') ? 'cpuminer-sse42' : '',
+        'cpuminer-sse2',
+      ].filter(Boolean);
+
+      let chosen = '';
+      for (const name of candidates) {
+        const candidatePath = path.join(outDir, name);
+        if (fs.existsSync(candidatePath)) {
+          chosen = candidatePath;
+          break;
+        }
+      }
+      if (!chosen) {
+        throw new Error('Binário cpuminer compatível não encontrado no pacote pré-compilado.');
+      }
+
+      fs.mkdirSync(targetDir, { recursive: true, mode: 0o755 });
+      fs.copyFileSync(chosen, this.cpuminerBinaryPath);
+      fs.chmodSync(this.cpuminerBinaryPath, 0o755);
+
+      const msg = `cpuminer-opt v${CPUMINER_OPT_VERSION} pré-compilado (${path.basename(chosen)}) instalado em data/bin/cpuminer-opt/cpuminer.`;
+      this.addLog('info', msg);
+      return msg;
+    } finally {
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      } catch {
+        // ignore
+      }
+    }
+  }
+
   private async installCpuminerOptInternal(): Promise<string> {
     if (!fs.existsSync(this.binDir)) {
       fs.mkdirSync(this.binDir, { recursive: true, mode: 0o755 });
@@ -1552,6 +1634,15 @@ export class VpsMinerController {
     })();
 
     if (stillMissingAutoconf || stillMissingHeaders) {
+      if (process.platform === 'linux' && os.arch() === 'x64') {
+        try {
+          return await this.installCpuminerOptPrecompiledX64();
+        } catch (prebuiltErr) {
+          throw new Error(
+            `Falha ao baixar binário pré-compilado do cpuminer-opt (${(prebuiltErr as Error).message}) e dependências de compilação ausentes (autoconf, libcurl4-openssl-dev, libssl-dev, libgmp-dev).`
+          );
+        }
+      }
       throw new Error(
         'Dependências de compilação ausentes na máquina (autoconf, automake, libcurl4-openssl-dev, libssl-dev, libgmp-dev). Na VPS root, execute bash instalar-vps.sh ou instale esses pacotes via apt/dnf.'
       );
@@ -2049,7 +2140,12 @@ export class VpsMinerController {
       rejectedCount: this.rejectedCount,
       uptimeSec: this.startedAt ? Math.max(0, Math.floor((Date.now() - this.startedAt) / 1000)) : 0,
       cpuCores: getSafeCpuCount(),
-      activeThreads: this.running ? Math.max(1, Math.min(getSafeCpuCount(), this.stored.threads)) : 0,
+      activeThreads: (() => {
+        if (!this.running) return 0;
+        const cpuCount = getSafeCpuCount();
+        const maxAllowed = this.isLocalPreviewRuntime() && cpuCount > 1 ? Math.max(1, cpuCount - 1) : cpuCount;
+        return Math.max(1, Math.min(maxAllowed, this.stored.threads));
+      })(),
       totalCpuPct: (() => {
         const perCore = this.samplePerCoreCpuUsage();
         const avg = perCore.length > 0 ? Math.round(perCore.reduce((a, b) => a + b, 0) / perCore.length) : 0;
@@ -2704,11 +2800,45 @@ export class VpsMinerController {
       if (this.isCpuminerInstalled()) {
         return 'cpuminer-opt';
       }
+      if (
+        targetAlgo !== 'sha256d' &&
+        this.isSrbminerInstalled() &&
+        process.platform === 'linux' &&
+        os.arch() === 'x64'
+      ) {
+        this.addLog(
+          'info',
+          'cpuminer-opt não encontrado neste servidor. Alternando automaticamente para SRBMiner-MULTI.'
+        );
+        return 'srbminer-multi';
+      }
       this.addLog(
         'info',
         'cpuminer-opt selecionado, mas binário não compilado nesta VPS. Usando motor Nativo C / WASM SIMD.'
       );
       return null;
+    }
+    const externalOnlyAlgo =
+      targetAlgo === 'yespower_tide' ||
+      targetAlgo === 'yespower_r16' ||
+      targetAlgo === 'yescrypt' ||
+      targetAlgo === 'yescrypt_r16' ||
+      targetAlgo === 'minotaurx';
+    if (externalOnlyAlgo) {
+      if (this.isCpuminerInstalled()) {
+        this.addLog(
+          'info',
+          `Algoritmo ${targetAlgo} requer motor externo. Usando cpuminer-opt automaticamente.`
+        );
+        return 'cpuminer-opt';
+      }
+      if (this.isSrbminerInstalled() && process.platform === 'linux' && os.arch() === 'x64') {
+        this.addLog(
+          'info',
+          `Algoritmo ${targetAlgo} requer motor externo. Usando SRBMiner-MULTI automaticamente.`
+        );
+        return 'srbminer-multi';
+      }
     }
     return null;
   }
@@ -2719,8 +2849,18 @@ export class VpsMinerController {
         return 'yespoweradvc';
       case 'yespower_sugar':
         return 'yespowersugar';
+      case 'yespower_tide':
+        return 'yespowertide';
+      case 'yespower_r16':
+        return 'yespowerr16';
       case 'yespower_arm':
         return 'yespower';
+      case 'yescrypt':
+        return 'yescrypt';
+      case 'yescrypt_r16':
+        return 'yescryptr16';
+      case 'minotaurx':
+        return 'minotaurx';
       case 'sha256d':
         return 'sha256d';
     }
@@ -2737,8 +2877,18 @@ export class VpsMinerController {
           '--param-key',
           'Satoshi Nakamoto 31/Oct/2008 Proof-of-work is essentially one-CPU-one-vote',
         ];
+      case 'yespower_tide':
+        return ['-a', 'yespower', '-N', '2048', '-R', '8'];
+      case 'yespower_r16':
+        return ['-a', 'yespowerr16'];
       case 'yespower_arm':
         return ['-a', 'yespower'];
+      case 'yescrypt':
+        return ['-a', 'yescrypt'];
+      case 'yescrypt_r16':
+        return ['-a', 'yescryptr16'];
+      case 'minotaurx':
+        return ['-a', 'minotaurx'];
       case 'sha256d':
         return ['-a', 'sha256d'];
     }
@@ -3267,7 +3417,10 @@ export class VpsMinerController {
   }
 
   private startComputeEngine() {
-    const count = Math.max(1, Math.min(getSafeCpuCount(), this.stored.threads));
+    const cpuCount = getSafeCpuCount();
+    const maxAllowedThreads =
+      this.isLocalPreviewRuntime() && cpuCount > 1 ? Math.max(1, cpuCount - 1) : cpuCount;
+    const count = Math.max(1, Math.min(maxAllowedThreads, this.stored.threads));
     const effectiveDuty = this.getEffectiveDutyCycle();
 
     if (this.compilerBinCache === undefined) {

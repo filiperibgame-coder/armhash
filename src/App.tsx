@@ -240,10 +240,20 @@ export default function App() {
   const [zpoolPoolStats, setZpoolPoolStats] = useState<{
     advc: { hashrate: number; workers: number; hashrateLast24h: number };
     sugar: { hashrate: number; workers: number; hashrateLast24h: number };
+    tide: { hashrate: number; workers: number; hashrateLast24h: number };
+    r16: { hashrate: number; workers: number; hashrateLast24h: number };
+    yescrypt: { hashrate: number; workers: number; hashrateLast24h: number };
+    yescryptR16: { hashrate: number; workers: number; hashrateLast24h: number };
+    minotaurx: { hashrate: number; workers: number; hashrateLast24h: number };
     yespower: { hashrate: number; workers: number; hashrateLast24h: number };
   }>({
     advc: { hashrate: 0, workers: 0, hashrateLast24h: 0 },
     sugar: { hashrate: 0, workers: 0, hashrateLast24h: 0 },
+    tide: { hashrate: 0, workers: 0, hashrateLast24h: 0 },
+    r16: { hashrate: 0, workers: 0, hashrateLast24h: 0 },
+    yescrypt: { hashrate: 0, workers: 0, hashrateLast24h: 0 },
+    yescryptR16: { hashrate: 0, workers: 0, hashrateLast24h: 0 },
+    minotaurx: { hashrate: 0, workers: 0, hashrateLast24h: 0 },
     yespower: { hashrate: 0, workers: 0, hashrateLast24h: 0 },
   });
   const [autoProfitSwitch, setAutoProfitSwitch] = useState<boolean>(() => {
@@ -495,6 +505,31 @@ export default function App() {
                 hashrate: Number(d.yespowerSUGAR?.hashrate ?? 0),
                 workers: Number(d.yespowerSUGAR?.workers ?? 0),
                 hashrateLast24h: Number(d.yespowerSUGAR?.hashrate_last24h ?? 0),
+              },
+              tide: {
+                hashrate: Number(d.yespowerTIDE?.hashrate ?? 0),
+                workers: Number(d.yespowerTIDE?.workers ?? 0),
+                hashrateLast24h: Number(d.yespowerTIDE?.hashrate_last24h ?? 0),
+              },
+              r16: {
+                hashrate: Number(d.yespowerR16?.hashrate ?? 0),
+                workers: Number(d.yespowerR16?.workers ?? 0),
+                hashrateLast24h: Number(d.yespowerR16?.hashrate_last24h ?? 0),
+              },
+              yescrypt: {
+                hashrate: Number(d.yescrypt?.hashrate ?? 0),
+                workers: Number(d.yescrypt?.workers ?? 0),
+                hashrateLast24h: Number(d.yescrypt?.hashrate_last24h ?? 0),
+              },
+              yescryptR16: {
+                hashrate: Number(d.yescryptR16?.hashrate ?? 0),
+                workers: Number(d.yescryptR16?.workers ?? 0),
+                hashrateLast24h: Number(d.yescryptR16?.hashrate_last24h ?? 0),
+              },
+              minotaurx: {
+                hashrate: Number(d.minotaurx?.hashrate ?? 0),
+                workers: Number(d.minotaurx?.workers ?? 0),
+                hashrateLast24h: Number(d.minotaurx?.hashrate_last24h ?? 0),
               },
               yespower: {
                 hashrate: Number(d.yespower?.hashrate ?? 0),
@@ -2261,14 +2296,22 @@ export default function App() {
 
                   <div className="rounded-xl bg-[#121821] border border-[#1E293B] p-4 sm:p-5">
                     <span className="text-xs text-slate-400 block">Motor & Auto-Stop</span>
-                    <p className="text-2xl font-mono font-semibold text-emerald-400 mt-2 tabular-nums">
-                      {vpsSummary?.engineActive === 'srbminer-multi'
-                        ? 'SRBMiner'
-                        : vpsSummary?.engineActive === 'cpuminer-opt'
-                          ? 'cpuminer-opt'
-                          : vpsSummary?.engineActive === 'native-c'
-                            ? 'Nativo C'
-                            : 'WASM'}
+                    <p
+                      className={`text-2xl font-mono font-semibold mt-2 tabular-nums ${
+                        vpsSummary?.engineActive === 'stopped' || !vpsSummary?.running
+                          ? 'text-slate-300'
+                          : 'text-emerald-400'
+                      }`}
+                    >
+                      {!vpsSummary?.running || vpsSummary?.engineActive === 'stopped'
+                        ? 'Parado'
+                        : vpsSummary?.engineActive === 'srbminer-multi'
+                          ? 'SRBMiner'
+                          : vpsSummary?.engineActive === 'cpuminer-opt'
+                            ? 'cpuminer-opt'
+                            : vpsSummary?.engineActive === 'native-c'
+                              ? 'Nativo C'
+                              : 'WASM'}
                     </p>
                     <p className="text-xs text-slate-400 mt-1 font-mono">
                       {vpsSummary?.autoShutdownIdleMin ? `Auto-stop ${vpsSummary.autoShutdownIdleMin}m` : 'Contínuo 24h'}
@@ -2292,9 +2335,19 @@ export default function App() {
                   const poolBucket =
                     activeAlgo === 'yespower_sugar'
                       ? { label: 'YespowerSUGAR', ...zpoolPoolStats.sugar }
-                      : activeAlgo === 'yespower'
-                        ? { label: 'Yespower', ...zpoolPoolStats.yespower }
-                        : { label: 'YespowerADVC', ...zpoolPoolStats.advc };
+                      : activeAlgo === 'yespower_tide'
+                        ? { label: 'YespowerTIDE', ...zpoolPoolStats.tide }
+                        : activeAlgo === 'yespower_r16'
+                          ? { label: 'YespowerR16', ...zpoolPoolStats.r16 }
+                          : activeAlgo === 'yescrypt'
+                            ? { label: 'Yescrypt', ...zpoolPoolStats.yescrypt }
+                            : activeAlgo === 'yescrypt_r16'
+                              ? { label: 'YescryptR16', ...zpoolPoolStats.yescryptR16 }
+                              : activeAlgo === 'minotaurx'
+                                ? { label: 'MinotaurX', ...zpoolPoolStats.minotaurx }
+                                : activeAlgo === 'yespower' || activeAlgo === 'yespower_arm'
+                                  ? { label: 'Yespower', ...zpoolPoolStats.yespower }
+                                  : { label: 'YespowerADVC', ...zpoolPoolStats.advc };
                   const vpsHr = vpsSummary?.hashrate ?? 0;
                   const sharePct = poolBucket.hashrate > 0 && vpsHr > 0 ? (vpsHr / poolBucket.hashrate) * 100 : 0;
                   const perCores = vpsSummary?.perCoreLoadPct ?? [];
